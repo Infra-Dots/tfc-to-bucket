@@ -271,17 +271,22 @@ func TestMigrateFailureIsIsolated(t *testing.T) {
 	}
 }
 
-func TestMigrateRejectsBadDestination(t *testing.T) {
+// A key template the destination's backend could never read is rejected up
+// front, not once per workspace after a round trip to the API.
+func TestMigrateRejectsUnreadableKeyTemplateBeforeListing(t *testing.T) {
 	f := newFixture(t)
 	o := f.options(t)
 	o.DestURI = "gs://acme-tf/tfc/"
 	o.KeyTemplate = "{{.Workspace}}/terraform.tfstate"
 	rep, err := Run(context.Background(), o)
-	if err != nil {
-		t.Fatal(err)
+	if err == nil || !strings.Contains(err.Error(), "gcs backend") {
+		t.Fatalf("err = %v, want it to name the gcs backend", err)
 	}
-	e := entry(t, rep, "prod-network")
-	if e.Status != StatusFailed || !strings.Contains(e.Reason, "gcs backend") {
-		t.Errorf("entry = %+v — a key the gcs backend cannot read must fail loudly", e)
+	if rep != nil {
+		t.Errorf("a rejected template still produced a report: %+v", rep)
+	}
+	after, _ := os.ReadFile(filepath.Join(f.rewrite, "main.tf"))
+	if string(after) != cloudBlockFile {
+		t.Error("code was edited despite the refusal")
 	}
 }

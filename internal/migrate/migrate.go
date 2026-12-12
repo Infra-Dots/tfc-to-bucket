@@ -95,6 +95,13 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 	}
 	d.OpenBucket = o.OpenBucket
 
+	// Fail on a key template the backend could never read before listing
+	// anything: otherwise the same error arrives once per workspace, after a
+	// round trip to the API.
+	if _, err := d.Key(o.KeyTemplate, o.TFC.Organization, "probe"); err != nil {
+		return nil, err
+	}
+
 	client, err := tfc.New(o.TFC)
 	if err != nil {
 		return nil, err
