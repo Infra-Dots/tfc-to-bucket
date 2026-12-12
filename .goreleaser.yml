@@ -1,0 +1,57 @@
+version: 2
+
+project_name: tfc-to-bucket
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: tfc-to-bucket
+    main: ./cmd/tfc-to-bucket
+    binary: tfc-to-bucket
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ignore:
+      - goos: windows
+        goarch: arm64
+    ldflags:
+      - -s -w -X github.com/Infra-Dots/tfc-to-bucket/internal/cli.version={{ .Version }}
+
+archives:
+  - id: tfc-to-bucket
+    formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - README.md
+      - LICENSE*
+
+checksum:
+  name_template: "checksums.txt"
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+changelog:
+  sort: asc
+  use: github
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+      - "^ci:"
+
+release:
+  draft: false
+  prerelease: auto
