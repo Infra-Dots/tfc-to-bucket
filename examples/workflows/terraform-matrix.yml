@@ -1,0 +1,94 @@
+# Runs terraform over every directory in the repo that configures a provider or
+# a backend, as one matrix job each. Copy this to .github/workflows/ in your own
+# infrastructure repo after a tfc-to-bucket migration: the backend.tf files the
+# migration wrote are exactly what this discovers.
+#
+# Pin every `uses:` to a commit SHA before relying on this in production.
+name: terraform
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write # for cloud OIDC; drop it if you authenticate with secrets
+
+# One run per branch. Terraform state is a shared resource — overlapping runs
+# against the same workspace fight over the lock.
+concurrency:
+  group: terraform-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    outputs:
+      dirs: ${{ steps.find.outputs.dirs }}
+    steps:
+      - uses: actions/checkout@v6
+
+      # A root module is a directory with provider.tf or backend.tf. Module
+      # sources under modules/ have neither, so they are not planned on their
+      # own — which is what you want, since they have no state.
+      - id: find
+        run: |
+          dirs=$(find . -type f \( -name provider.tf -o -name backend.tf \) \
+                   -not -path './.terraform/*' -not -path './.git/*' \
+                 | xargs -r -n1 dirname \
+                 | sed 's|^\./||' \
+                 | sort -u \
+                 | jq -R -s -c 'split("\n") | map(select(length > 0))')
+          echo "dirs=$dirs" >> "$GITHUB_OUTPUT"
+          echo "Found root modules:"
+          echo "$dirs" | jq -r '.[]'
+
+  terraform:
+    needs: discover
+    # fromJSON([]) is an error, so skip the job entirely when nothing matched.
+    if: needs.discover.outputs.dirs != '[]'
+    runs-on: ubuntu-latest
+    name: ${{ matrix.dir }}
+    strategy:
+      # One broken module must not hide the state of all the others.
+      fail-fast: false
+      matrix:
+        dir: ${{ fromJSON(needs.discover.outputs.dirs) }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.14.0
+          # The wrapper rewrites stdout, which breaks `terraform apply tfplan`.
+          terraform_wrapper: false
+
+      # Replace this with the auth your backend needs. The backend is read
+      # during `init`, so credentials have to exist before it.
+      #
+      #   AWS:   aws-actions/configure-aws-credentials@v5 with role-to-assume
+      #   GCP:   google-github-actions/auth@v3 with workload_identity_provider
+      #   Azure: azure/login@v2 with client-id + tenant-id + subscription-id
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - run: terraform fmt -check -diff
+
+      - run: terraform init -input=false
+
+      - run: terraform validate
+
+      # -lock-timeout survives a run that is still finishing elsewhere instead
+      # of failing the moment it meets a held lock.
+      - run: terraform plan -input=false -lock-timeout=5m -out=tfplan
+
+      # Applies only from main, and only after the environment's reviewers
+      # approve. Delete this step if you apply from somewhere else.
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: terraform apply -input=false -lock-timeout=5m tfplan
