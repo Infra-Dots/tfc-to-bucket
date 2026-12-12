@@ -1,2 +1,9 @@
 /tfc-to-bucket
 /dist/
+
+# Terraform working files in examples/
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+tfplan

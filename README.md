@@ -105,6 +105,13 @@ Uploads run first, rewrites second. A real write requires a `.git` directory at 
 Not handled: `.tf.json`, Terragrunt `.hcl`, and inserting a backend into code that has no
 `cloud {}` block — a TFC-managed workspace always has one.
 
+## Examples
+
+[`examples/`](examples/) has a GitHub Actions workflow that discovers every root module in a repo
+(any directory with `provider.tf` or `backend.tf`) and plans each one as a matrix job, plus small
+Terraform modules that create the state bucket itself for AWS, GCP and Azure — versioning on,
+public access off, old versions expired.
+
 ## After the migration
 
 1. `terraform init -reconfigure` in each repo. The state is already in the bucket, so
