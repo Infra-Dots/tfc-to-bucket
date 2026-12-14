@@ -130,6 +130,27 @@ public access off, old versions expired.
   token.
 - Terraform workspaces other than `default` inside one TFC workspace.
 
+## What a bucket does not give you
+
+A bucket is storage. It holds state and nothing else, which is the point — but some of what you
+leave behind is load-bearing, and it is better to know now than in month three:
+
+- **Who applied what, and from where.** TFC's run history is an audit log. S3 versioning tells you
+  an object changed at 14:02; it cannot tell you who applied, from which commit, against which plan.
+- **A gate between plan and apply.** Plan output in a PR comment is not the same thing as a human
+  approving the plan that is about to be applied to the state.
+- **Variables, especially the sensitive ones.** As above: the API will not give them up, so this is
+  manual, per workspace, once.
+- **Drift detection.** Nothing in a bucket notices that someone widened a security group by hand.
+
+For a lot of teams the bucket plus the workflow in [`examples/`](examples/) is genuinely enough, and
+this tool exists so that choice is cheap to make and cheap to reverse. If you get six months in and
+find you have rebuilt half a platform in YAML, that platform is what we do:
+[InfraDots](https://infradots.com) is a self-hostable one. The TFC read path in `internal/tfc` is
+ported from [drifthound](https://github.com/Infra-Dots/drifthound), our open-source drift scanner,
+and the backend rewriting here is the Go counterpart of what InfraDots runs when it imports a TFC
+workspace. Same code, extracted, MPL-2.0.
+
 ## License
 
 MPL-2.0
